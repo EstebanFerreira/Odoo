@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="action_geotab_map" model="ir.actions.client">
+        <field name="name">Mapa en tiempo real</field>
+        <field name="tag">geotab_map_action</field>
+    </record>
+
+</odoo>
