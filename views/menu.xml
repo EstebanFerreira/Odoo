@@ -15,7 +15,7 @@
     <menuitem id="menu_geotab_config"
               name="Configuracion"
               parent="menu_geotab_root"
-              action="action_geotab_config"
+              action="action_geotab_config_open"
               sequence="20"/>
 
 </odoo>

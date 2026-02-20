@@ -46,6 +46,27 @@ class GeotabConfig(models.Model):
         })
         return auth['credentials']
 
+    # ── Abrir configuración (singleton) ───────────────────────────────────────
+
+    @api.model
+    def action_open_config(self):
+        config = self.search([], limit=1)
+        if not config:
+            config = self.create({
+                'server': 'my.geotab.com',
+                'database': 'telefonica_feltrero',
+                'username': 'info@arteira.es',
+                'password': 'toniorkE1',
+            })
+        return {
+            'type': 'ir.actions.act_window',
+            'name': 'Configuración Geotab',
+            'res_model': 'geotab.config',
+            'res_id': config.id,
+            'view_mode': 'form',
+            'target': 'current',
+        }
+
     # ── Acciones de botón ─────────────────────────────────────────────────────
 
     def action_test_connection(self):
@@ -102,6 +123,8 @@ class GeotabConfig(models.Model):
         synced = 0
 
         for device in devices:
+            if not isinstance(device, dict):
+                continue
             if device.get('id', 'b0') == 'b0':
                 continue
             plate = (device.get('licensePlate') or device.get('name') or '').strip()
@@ -146,6 +169,8 @@ class GeotabConfig(models.Model):
         updated = 0
 
         for status in status_list:
+            if not isinstance(status, dict):
+                continue
             # Geotab puede devolver 'device' como dict {id:...} o directamente como string
             device_raw = status.get('device') or {}
             if isinstance(device_raw, dict):
@@ -201,6 +226,8 @@ class GeotabConfig(models.Model):
         # Quedarse solo con el registro más reciente por vehículo
         latest = {}
         for record in odometer_data:
+            if not isinstance(record, dict):
+                continue
             device_raw = record.get('device') or {}
             device_id = device_raw.get('id') if isinstance(device_raw, dict) else str(device_raw)
             if not device_id:

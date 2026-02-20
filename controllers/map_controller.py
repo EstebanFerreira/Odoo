@@ -23,8 +23,8 @@ class GeotabMapController(http.Controller):
                 'status': v.geotab_status or 'unknown',
                 'driver': v.geotab_driver or '',
                 'last_sync': (
-                    v.geotab_last_sync.strftime('%H:%M:%S')
-                    if v.geotab_last_sync else '--'
+                    v.geotab_last_sync.isoformat() + 'Z'
+                    if v.geotab_last_sync else None
                 ),
             })
 

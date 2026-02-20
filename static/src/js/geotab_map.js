@@ -114,6 +114,10 @@ class GeotabMapView extends Component {
                 ? `<tr><td><b>Conductor</b></td><td>${v.driver}</td></tr>`
                 : "";
 
+            const syncTime = v.last_sync
+                ? new Date(v.last_sync).toLocaleTimeString('es-ES')
+                : '--';
+
             const popupHtml = `
                 <div style="font-size:13px; min-width:160px;">
                     <div style="font-weight:700; font-size:14px; margin-bottom:6px;">
@@ -131,7 +135,7 @@ class GeotabMapView extends Component {
                         ${conductorLine}
                         <tr>
                             <td><b>Sync</b></td>
-                            <td style="color:#888;">${v.last_sync}</td>
+                            <td style="color:#888;">${syncTime}</td>
                         </tr>
                     </table>
                 </div>
