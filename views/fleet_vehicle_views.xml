@@ -29,6 +29,21 @@
                         </group>
                     </group>
                 </page>
+                <page string="Viajes" name="geotab_trips">
+                    <field name="trip_ids" nolabel="1">
+                        <tree create="false" edit="false" delete="false"
+                              default_order="start_datetime desc">
+                            <field name="date" string="Fecha"/>
+                            <field name="start_datetime" string="Salida"/>
+                            <field name="start_address" string="Punto de salida"/>
+                            <field name="stop_datetime" string="Llegada"/>
+                            <field name="stop_address" string="Punto de parada"/>
+                            <field name="distance_km" string="Km"/>
+                            <field name="duration_minutes" string="Duración (min)"/>
+                            <field name="stop_duration_minutes" string="Parada (min)"/>
+                        </tree>
+                    </field>
+                </page>
             </xpath>
         </field>
     </record>

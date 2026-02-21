@@ -1,6 +1,7 @@
 import urllib.request
 import json
 import logging
+import time
 from datetime import datetime, timedelta
 
 from odoo import models, fields, api
@@ -269,6 +270,167 @@ class GeotabConfig(models.Model):
 
         _logger.info("Geotab: %d odómetros actualizados", updated)
 
+    # ── Viajes ────────────────────────────────────────────────────────────────
+
+    def _parse_duration_minutes(self, duration_str):
+        """Convierte TimeSpan de Geotab ('HH:MM:SS.fff') a minutos enteros."""
+        if not duration_str:
+            return 0
+        if isinstance(duration_str, (int, float)):
+            return int(duration_str / 60)
+        try:
+            parts = str(duration_str).split(':')
+            if len(parts) >= 3:
+                hours = int(parts[0])
+                minutes = int(parts[1])
+                secs = int(float(str(parts[2]).split('.')[0]))
+                return hours * 60 + minutes + secs // 60
+        except Exception:
+            pass
+        return 0
+
+    def _reverse_geocode(self, lat, lon, cache):
+        """Convierte coordenadas a dirección usando Nominatim (OpenStreetMap)."""
+        if not lat or not lon:
+            return ''
+        key = (round(lat, 3), round(lon, 3))
+        if key in cache:
+            return cache[key]
+        result = f'{lat:.4f}, {lon:.4f}'
+        try:
+            url = (
+                f'https://nominatim.openstreetmap.org/reverse'
+                f'?lat={lat}&lon={lon}&format=json&accept-language=es'
+            )
+            req = urllib.request.Request(
+                url, headers={'User-Agent': 'Arteira-Odoo/1.0 admin@arteira.es'}
+            )
+            with urllib.request.urlopen(req, timeout=10) as r:
+                data = json.loads(r.read())
+            addr = data.get('address', {})
+            parts = []
+            for field in ['road', 'pedestrian', 'suburb', 'quarter', 'village', 'town', 'city']:
+                val = addr.get(field)
+                if val and val not in parts:
+                    parts.append(val)
+                if len(parts) == 2:
+                    break
+            result = ', '.join(parts) or data.get('display_name', result)[:120]
+        except Exception as e:
+            _logger.debug('Geocoding error (%s, %s): %s', lat, lon, e)
+        finally:
+            time.sleep(1)  # Nominatim: máx 1 petición/segundo
+        cache[key] = result
+        return result
+
+    def _sync_trips(self, session):
+        """Sincroniza los viajes de hoy para todos los vehículos.
+
+        Estructura real del Trip de Geotab:
+          - start / stop      → datetime ISO (salida/llegada)
+          - stopPoint         → {x: lon, y: lat} coordenadas de llegada
+          - stopDuration      → "HH:MM:SS" tiempo parado al final
+          - distance          → km (ya en km, no metros)
+          - drivingDuration   → "HH:MM:SS" duración del trayecto
+          El punto de salida de un viaje = stopPoint del viaje anterior.
+        """
+        today = datetime.utcnow().date()
+        from_date = f'{today}T00:00:00.000Z'
+        to_date = f'{today}T23:59:59.000Z'
+
+        FleetVehicle = self.env['fleet.vehicle']
+        Trip = self.env['geotab.vehicle.trip']
+        vehicles = FleetVehicle.search([('geotab_id', '!=', False)])
+        geocode_cache = {}
+        total = 0
+
+        def parse_dt(s):
+            if not s:
+                return False
+            return s.replace('Z', '').replace('T', ' ')[:19]
+
+        def get_coords(point):
+            if isinstance(point, dict):
+                return point.get('y', 0), point.get('x', 0)
+            return 0, 0
+
+        for vehicle in vehicles:
+            try:
+                trips_data = self._geo_call('Get', {
+                    'typeName': 'Trip',
+                    'search': {
+                        'deviceSearch': {'id': vehicle.geotab_id},
+                        'fromDate': from_date,
+                        'toDate': to_date,
+                    },
+                }, session)
+            except Exception as e:
+                _logger.warning('Geotab trips error %s: %s', vehicle.license_plate, e)
+                continue
+
+            if not trips_data or not isinstance(trips_data, list):
+                continue
+
+            # Ordenar por fecha de salida para encadenar puntos de inicio
+            valid_trips = [t for t in trips_data if isinstance(t, dict) and t.get('start')]
+            valid_trips.sort(key=lambda t: t.get('start', ''))
+
+            prev_stop_point = None  # stopPoint del viaje anterior = inicio del siguiente
+
+            for trip in valid_trips:
+                # Filtro: parada final > 5 minutos
+                stop_dur_min = self._parse_duration_minutes(trip.get('stopDuration'))
+                if stop_dur_min < 5:
+                    prev_stop_point = trip.get('stopPoint')
+                    continue
+
+                start_str = trip.get('start', '')
+                stop_str = trip.get('stop', '')
+                if not start_str:
+                    continue
+
+                start_dt = parse_dt(start_str)
+
+                # Evitar duplicados
+                if Trip.search([
+                    ('vehicle_id', '=', vehicle.id),
+                    ('start_datetime', '=', start_dt),
+                ], limit=1):
+                    prev_stop_point = trip.get('stopPoint')
+                    continue
+
+                # Coordenadas: salida = stopPoint del viaje anterior
+                start_lat, start_lon = get_coords(prev_stop_point) if prev_stop_point else (0, 0)
+                stop_lat, stop_lon = get_coords(trip.get('stopPoint'))
+
+                # Distancia (ya en km) y duración
+                distance_km = round(trip.get('distance') or 0, 2)
+                duration_min = self._parse_duration_minutes(trip.get('drivingDuration'))
+
+                # Geocoding con caché y rate limit
+                start_address = self._reverse_geocode(start_lat, start_lon, geocode_cache) if start_lat else ''
+                stop_address = self._reverse_geocode(stop_lat, stop_lon, geocode_cache) if stop_lat else ''
+
+                Trip.create({
+                    'vehicle_id': vehicle.id,
+                    'date': today,
+                    'start_datetime': start_dt,
+                    'stop_datetime': parse_dt(stop_str),
+                    'duration_minutes': duration_min,
+                    'distance_km': distance_km,
+                    'start_address': start_address,
+                    'stop_address': stop_address,
+                    'stop_duration_minutes': stop_dur_min,
+                    'start_lat': start_lat,
+                    'start_lon': start_lon,
+                    'stop_lat': stop_lat,
+                    'stop_lon': stop_lon,
+                })
+                total += 1
+                prev_stop_point = trip.get('stopPoint')
+
+        _logger.info('Geotab: %d viajes sincronizados', total)
+
     # ── Tareas programadas (cron) ──────────────────────────────────────────────
 
     @api.model
@@ -298,5 +460,6 @@ class GeotabConfig(models.Model):
         try:
             session = config._authenticate()
             config._sync_odometers(session)
+            config._sync_trips(session)
         except Exception as e:
-            _logger.error("Geotab cron odómetros error: %s", e)
+            _logger.error("Geotab cron odómetros/viajes error: %s", e)

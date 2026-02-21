@@ -16,3 +16,4 @@ class FleetVehicle(models.Model):
     geotab_driver = fields.Char('Conductor Geotab', readonly=True)
     geotab_last_sync = fields.Datetime('Última sync Geotab', readonly=True)
     geotab_odometer_km = fields.Float('Odómetro Geotab (km)', readonly=True)
+    trip_ids = fields.One2many('geotab.vehicle.trip', 'vehicle_id', string='Viajes Geotab')
