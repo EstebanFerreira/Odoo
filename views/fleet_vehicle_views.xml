@@ -6,6 +6,12 @@
         <field name="model">fleet.vehicle</field>
         <field name="inherit_id" ref="fleet.fleet_vehicle_view_form"/>
         <field name="arch" type="xml">
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button class="oe_stat_button" type="object"
+                        name="action_view_trips" icon="fa-road">
+                    <field name="trip_count" widget="statinfo" string="Viajes"/>
+                </button>
+            </xpath>
             <xpath expr="//notebook" position="inside">
                 <page string="Geotab" name="geotab_page">
                     <group>

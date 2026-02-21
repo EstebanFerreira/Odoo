@@ -11,6 +11,7 @@
         'data/ir_cron_data.xml',
         'views/geotab_config_views.xml',
         'views/fleet_vehicle_views.xml',
+        'views/vehicle_trip_views.xml',
         'views/map_view.xml',
         'views/menu.xml',
     ],
