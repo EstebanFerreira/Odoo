@@ -1,5 +1,0 @@
-id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
-access_geotab_config_manager,geotab.config manager,model_geotab_config,fleet.fleet_group_manager,1,1,1,1
-access_geotab_config_user,geotab.config user,model_geotab_config,fleet.fleet_group_user,1,0,0,0
-access_geotab_vehicle_trip_manager,geotab.vehicle.trip manager,model_geotab_vehicle_trip,fleet.fleet_group_manager,1,1,1,1
-access_geotab_vehicle_trip_user,geotab.vehicle.trip user,model_geotab_vehicle_trip,fleet.fleet_group_user,1,0,0,0
